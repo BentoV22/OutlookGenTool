@@ -14,8 +14,6 @@ from playwright.sync_api import (
 
 from fake_data import generate_fake_data
 
-TIMEOUT_MULTIPLIER = 1
-
 
 class AccGen:
     def __init__(self, headless=False):
@@ -45,15 +43,15 @@ class AccGen:
 
         if self.page is None or self.page.is_closed():
             self.page = self.context.new_page()
-            self.page.set_default_timeout(10_000 * TIMEOUT_MULTIPLIER)
+            self.page.set_default_timeout(10_000)
 
         page = self.require_page()
         page.goto("https://www.google.com")
-        page.wait_for_timeout(2_000 * TIMEOUT_MULTIPLIER)
+        page.wait_for_timeout(2_000)
         page.goto("https://signup.live.com/signup")
-        page.wait_for_timeout(2_000 * TIMEOUT_MULTIPLIER)
+        page.wait_for_timeout(2_000)
 
-    def click_next_button(self, timeout=10 * TIMEOUT_MULTIPLIER):
+    def click_next_button(self, timeout=10):
         page = self.require_page()
         deadline = time.monotonic() + timeout
         last_error = None
@@ -70,17 +68,17 @@ class AccGen:
 
             for locator in locators:
                 try:
-                    self.click_element(locator, timeout=750 * TIMEOUT_MULTIPLIER)
+                    self.click_element(locator, timeout=750)
                     print("click_next_button: clicked next button")
                     return
                 except Exception as e:
                     last_error = e
 
-            page.wait_for_timeout(250 * TIMEOUT_MULTIPLIER)
+            page.wait_for_timeout(250)
 
         raise RuntimeError("Unable to find a clickable Next button.") from last_error
 
-    def find_first_visible(self, selectors, timeout=10 * TIMEOUT_MULTIPLIER) -> Locator:
+    def find_first_visible(self, selectors, timeout=10) -> Locator:
         page = self.require_page()
         deadline = time.monotonic() + timeout
         last_error = None
@@ -89,19 +87,16 @@ class AccGen:
             for selector in selectors:
                 locator = page.locator(selector).first
                 try:
-                    locator.wait_for(
-                        state="visible",
-                        timeout=750 * TIMEOUT_MULTIPLIER,
-                    )
+                    locator.wait_for(state="visible", timeout=750)
                     return locator
                 except Exception as e:
                     last_error = e
 
-            page.wait_for_timeout(250 * TIMEOUT_MULTIPLIER)
+            page.wait_for_timeout(250)
 
         raise RuntimeError(f"Unable to find a visible element for selectors: {selectors}") from last_error
 
-    def click_element(self, element: Locator, timeout=2_000 * TIMEOUT_MULTIPLIER):
+    def click_element(self, element: Locator, timeout=2_000):
         element.scroll_into_view_if_needed(timeout=timeout)
 
         try:
@@ -109,23 +104,12 @@ class AccGen:
         except Exception:
             element.click(timeout=timeout, force=True)
 
-    def is_any_visible(self, selectors, timeout_ms=1_000 * TIMEOUT_MULTIPLIER):
-        page = self.require_page()
-        for selector in selectors:
-            locator = page.locator(selector).first
-            try:
-                locator.wait_for(state="visible", timeout=timeout_ms)
-                return True
-            except PlaywrightTimeoutError:
-                continue
-        return False
-
     def select_dropdown_value(
         self,
         element_id,
         value,
         visible_text=None,
-        timeout=10 * TIMEOUT_MULTIPLIER,
+        timeout=10,
     ):
         page = self.require_page()
         value = str(value)
@@ -139,15 +123,10 @@ class AccGen:
             dropdown.select_option(value=value)
             return
 
-        dropdown.focus()
-        try:
-            dropdown.press("Enter")
-        except Exception:
-            self.click_element(dropdown)
+        self.click_element(dropdown)
 
         popup_id = dropdown.get_attribute("aria-controls")
         candidates = []
-        active_listbox = page.get_by_role("listbox").last
 
         if popup_id:
             popup = page.locator(f"#{popup_id}")
@@ -162,8 +141,6 @@ class AccGen:
 
         candidates.extend(
             [
-                active_listbox.get_by_role("option", name=visible_text, exact=True).first,
-                active_listbox.get_by_text(visible_text, exact=True).first,
                 page.locator(f'[role="option"][data-value="{value}"]').first,
                 page.locator(f'[role="option"][value="{value}"]').first,
                 page.get_by_role("option", name=visible_text).first,
@@ -174,11 +151,7 @@ class AccGen:
         last_error = None
         for option in candidates:
             try:
-                option.wait_for(
-                    state="visible",
-                    timeout=1_000 * TIMEOUT_MULTIPLIER,
-                )
-                option.click(timeout=1_000 * TIMEOUT_MULTIPLIER, force=True)
+                self.click_element(option, timeout=1_000)
                 return
             except Exception as e:
                 last_error = e
@@ -195,15 +168,7 @@ class AccGen:
             dropdown.press("ArrowDown")
         dropdown.press("Enter")
 
-    def save_credentials(self, email, password):
-        with open("generated.txt", "a") as f:
-            if os.path.exists("generated.txt") and os.path.getsize("generated.txt") > 0:
-                f.write("\n")
-            f.write(f"Email: {email}\n")
-            f.write(f"Password: {password}\n")
-        print("Email and password saved to generated.txt")
-
-    def try_fill_name_step(self, first_name, last_name, timeout=3 * TIMEOUT_MULTIPLIER):
+    def try_fill_name_step(self, first_name, last_name, timeout=3):
         try:
             first_name_input = self.find_first_visible(
                 [
@@ -231,7 +196,7 @@ class AccGen:
         self.click_next_button()
         return True
 
-    def try_fill_birth_step(self, birth_date, timeout=3 * TIMEOUT_MULTIPLIER):
+    def try_fill_birth_step(self, birth_date, timeout=3):
         page = self.require_page()
         birth_day_dropdown = page.locator("#BirthDayDropdown").first
 
@@ -271,7 +236,7 @@ class AccGen:
 
         email_input = self.find_first_visible(
             ['input[type="email"]'],
-            timeout=30 * TIMEOUT_MULTIPLIER,
+            timeout=30,
         )
         email_input.click()
         print("Element found")
@@ -288,7 +253,7 @@ class AccGen:
         try:
             page.locator("#PasswordError").wait_for(
                 state="visible",
-                timeout=2_000 * TIMEOUT_MULTIPLIER,
+                timeout=2_000,
             )
             print("Password error appeared. Restarting the registration process ...")
             page.goto("https://signup.live.com/signup")
@@ -297,31 +262,16 @@ class AccGen:
             pass
 
         for _ in range(4):
-            if self.is_any_visible(["#BirthMonthDropdown", "#BirthDayDropdown"]):
-                if self.try_fill_birth_step(birth_date):
-                    continue
-
-            if self.is_any_visible(
-                [
-                    "#firstNameInput",
-                    "#FirstName",
-                    "#FirstNameInput",
-                    "#FirstNameInput_0",
-                ]
-            ):
-                if self.try_fill_name_step(first_name, last_name):
-                    continue
-
-            if self.try_fill_birth_step(birth_date):
-                continue
             if self.try_fill_name_step(first_name, last_name):
+                continue
+            if self.try_fill_birth_step(birth_date):
                 continue
             break
 
         try:
             page.locator('xpath=//label[contains(text(), "Phone number")]').first.wait_for(
                 state="visible",
-                timeout=10_000 * TIMEOUT_MULTIPLIER,
+                timeout=10_000,
             )
             print("SMS verification required. Please change your proxy.")
             if self.browser is not None:
@@ -330,9 +280,21 @@ class AccGen:
         except PlaywrightTimeoutError:
             pass
 
-        print("Captcha handling has been removed from the script.")
-        print("If a captcha appears, solve it manually in the open browser.")
-        self.save_credentials(email, password)
+        print("Trying to solve captcha ...")
+        page.wait_for_timeout(60_000)
+
+        page.locator(
+            'xpath=//span[@class="ms-Button-label label-117" and @id="id__0"]'
+        ).first.wait_for(state="visible", timeout=300_000)
+
+        print("Captcha solved! Account successfully generated.")
+
+        with open("generated.txt", "a") as f:
+            if os.path.exists("generated.txt") and os.path.getsize("generated.txt") > 0:
+                f.write("\n")
+            f.write(f"Email: {email}\n")
+            f.write(f"Password: {password}\n")
+            print("Email and password saved to generated.txt")
 
     def create_account(self):
         self.open_signup_page()
